@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<!-- Prépare les règles Firestore sur le téléphone du skipper (voir .claude/rules/firebase.md).
+     Sommaire : styles, écran, puis script (voyages du téléphone, lien collé, copie, retour arrière). -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<!-- la page n'appelle aucun réseau : la clé lue ici ne peut pas en sortir -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Règles de la base</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:20px 16px 48px;max-width:560px;font:16px/1.5 system-ui,sans-serif;color:#0a3b58;background:#f4f8fa}
+h1{font-size:23px;line-height:1.25;margin:0 0 8px}h2{font-size:17px;margin:28px 0 8px}p{margin:0 0 12px}
+.v{background:#fff;border:1px solid #cddbe3;border-radius:10px;padding:12px 14px;margin:0 0 8px}
+.v b{display:block}.no{border-color:#b3341c}label.v{display:flex;gap:12px;align-items:flex-start;font-weight:400}.v input{width:24px;height:24px;flex:none;margin:0;accent-color:#0a3b58}#date{font-size:14px;margin-top:28px}
+button,a.b{display:block;width:100%;min-height:48px;padding:11px 14px;border-radius:10px;border:1px solid #0a3b58;background:#0a3b58;color:#fff;font:600 16px/1.5 system-ui,sans-serif;text-align:center;text-decoration:none;margin:0 0 10px}
+button.s,a.s{background:#fff;color:#0a3b58}button:disabled{opacity:.4}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #ee7f2d;outline-offset:2px}
+label{display:block;font-weight:600;margin:0 0 6px}input,textarea{width:100%;padding:11px;border:1px solid #8aa3b1;border-radius:10px;font:16px/1.4 system-ui,sans-serif;background:#fff;color:inherit}
+textarea{height:180px;font:12px/1.4 monospace}summary{padding:12px 0;font-weight:600}#dit{min-height:24px;font-weight:600}
+</style>
+</head>
+<body>
+<h1>Règles de la base</h1>
+<p>Cette page prépare le texte à coller dans Firebase. Tout se passe sur ton téléphone : ta clé n'est ni affichée ni envoyée.</p>
+<h2>Voyages acceptés</h2>
+<div id="liste"></div>
+<p id="avis"></p>
+<details id="autre"><summary>Ajouter un autre voyage</summary>
+<label for="lien">Son lien d'invitation</label>
+<input id="lien" autocomplete="off" autocapitalize="off" spellcheck="false">
+<p></p><button class="s" id="ajout">Ajouter ce voyage</button></details>
+<h2>Copier puis publier</h2>
+<button id="copie" disabled>Copier les règles</button>
+<a class="b s" href="https://console.firebase.google.com/project/croisiere-ionienne/firestore/rules" target="_blank" rel="noopener noreferrer">Ouvrir Firebase</a>
+<p id="dit" role="status"></p>
+<textarea id="texte" readonly hidden aria-label="Règles à coller"></textarea>
+<h2>En cas de souci</h2>
+<p>Ce texte remet les règles d'avant : tous les voyages sont de nouveau acceptés.</p>
+<button class="s" id="retour">Copier les règles d'avant</button>
+<p id="date">Règles du 26/12/2026 00:50</p>
+<script>
+/* Prépare le texte des règles Firestore à coller dans la console, à partir du modèle firestore.rules.
+   Sommaire : 1. invitation tirée d'un lien, voyages du téléphone  2. empreinte d'une clé  3. règles complètes  4. retour arrière.
+   Fonctions pures, partagées par la page (page.html), les tests unitaires et les tests sur émulateur :
+   ce qui est essayé est donc ce qui sera collé. Aucun réseau. */
+const REPERE = '@@EMPREINTES@@';
+
+/* 1. Invitation contenue dans un texte collé : {cle, rec} (rec = lien de la recette), ou null.
+   Strict exprès : une clé mal lue donnerait une fausse empreinte, et l'équipage serait coupé.
+   Il faut l'adresse exacte d'une des deux applis ; ce qui est collé après le lien (point, parenthèse,
+   tiret, soulignés d'un texte en italique) est ignoré : une clé finit par une lettre ou un chiffre. */
+function lireLien(t) {
+  const u = String(t || '').match(/https:\/\/francaron-arch\.github\.io\/(croisiere-ionienne(?:-recette)?)\/(?:index\.html)?#(\S+)/);
+  const m = u && !/(?:^|&)v=/.test(u[2]) && u[2].match(/(?:^|&)k=([A-Za-z0-9](?:[A-Za-z0-9_-]*[A-Za-z0-9])?)(?=$|&|[-_*.,;:!?)\]}>»"”'’…]+$)/);
+  return m ? { cle: m[1], rec: u[1].endsWith('-recette') } : null;
+}
+
+/* 1 bis. Voyages connus du téléphone, d'après la mémoire des deux applis (mem = {nom: valeur}).
+   L'appli ne retient comme « actuel » que le dernier lien ouvert (ion27:k), mais garde une trace de
+   chaque voyage rejoint : on les liste tous, pour ne pas en couper un sans le dire. */
+function voyagesConnus(mem) {
+  const L = [];
+  for (const [pre, rec] of [['', false], ['rec:', true]]) {
+    const vus = new Set(mem[pre + 'ion27:k'] ? [mem[pre + 'ion27:k']] : []);
+    for (const n of Object.keys(mem)) for (const g of ['me', 'sk', 's']) {
+      const p = pre + 'ion27:' + g + ':';
+      if (n.startsWith(p) && n.length > p.length && n.slice(p.length) !== 'null') vus.add(n.slice(p.length));
+    }
+    for (const cle of vus) L.push({ cle, rec, actuel: cle === mem[pre + 'ion27:k'], moi: mem[pre + 'ion27:me:' + cle] || '', skipper: mem[pre + 'ion27:sk:' + cle] === '1',
+      // clé d'essai (« test », « demo ») : devinable, la déclarer rouvrirait la porte
+      courte: cle.length < 10 });
+  }
+  return L;
+}
+
+/* 2. SHA-256 en hexadécimal minuscule, comme dans les règles. Le préfixe de la recette est retiré. */
+async function empreinte(cle) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(cle).replace(/^rec_/, '')));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+
+function decoupe(modele) {
+  const p = modele.split(REPERE);
+  if (p.length !== 2) throw new Error('modèle inattendu');
+  return p;
+}
+
+/* 3. Règles complètes. Refuse une liste vide ou une empreinte abîmée : elles couperaient l'équipage. */
+function remplir(modele, empreintes) {
+  const L = [...new Set(empreintes)], [avant, apres] = decoupe(modele);
+  if (!L.length || !L.every(e => /^[0-9a-f]{64}$/.test(e))) throw new Error('empreinte manquante ou abîmée');
+  return sansAvis(avant) + L.map(e => "'" + e + "'").join(', ') + apres;
+}
+
+/* 4. Retour arrière : les mêmes règles, avec tous les voyages acceptés, comme avant ce changement. */
+function ouvrir(modele) {
+  const t = sansAvis(modele).replace(/return hashing\.sha256\([^\n]*@@EMPREINTES@@\];/, 'return true;');
+  if (t.includes(REPERE) || !t.includes('return true;')) throw new Error('modèle inattendu');
+  return t;
+}
+
+/* L'avis « ceci est un modèle » n'a plus de sens dans le texte prêt à coller. */
+function sansAvis(t) { return t.replace(/\/\/\n\/\/ CE FICHIER EST UN MODÈLE[^\n]*\n(\/\/[^\n]*\n)*/, ''); }
+
+if (typeof module !== 'undefined') module.exports = { lireLien, voyagesConnus, empreinte, remplir, ouvrir };
+
+const MODELE="// RÈGLES DE SÉCURITÉ — Croisière Ionienne 2027\n// Elles disent qui a le droit de lire et d'écrire dans la base. Tout ce qui n'est pas\n// autorisé ci-dessous est refusé. « read » = lire, « create » = créer, « update » = modifier,\n// « delete » = supprimer, « write » = les trois derniers.\n//\n// CE FICHIER EST UN MODÈLE : ne pas le coller tel quel (la console le refuserait, et rien ne\n// changerait). La page de _source/scripts/regles/ met les empreintes à la place du repère.\nrules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    // Connecté : l'appli connecte chaque appareil en anonyme, sans compte à créer.\n    function signed() { return request.auth != null; }\n    // Connecté avec un compte Google (seul le skipper en a besoin).\n    function google() { return signed() && 'google.com' in request.auth.token.firebase.identities; }\n    // On n'écrit que dans les voyages déclarés ici. Sans cela, un inconnu connecté en anonyme\n    // pourrait inventer des voyages et épuiser le quota gratuit. On garde l'empreinte de la clé\n    // du lien, jamais la clé. Une empreinte vaut pour la vraie appli et pour la recette (rec_).\n    // Seule l'écriture est limitée : un voyage non déclaré reste lisible avec son lien.\n    function declare(k) {\n      return hashing.sha256(k.replace('^rec_', '')).toHexString().lower() in [@@EMPREINTES@@];\n    }\n    // Qui est le skipper du voyage k ?\n    // - si un propriétaire Google est enregistré : lui seul ;\n    // - sinon (ancien mode) : les appareils qui ont donné le code skipper.\n    function ownerP(k) { return /databases/$(database)/documents/trips/$(k)/meta/owner; }\n    function skOf(k) {\n      return signed() && declare(k) && (exists(ownerP(k))\n        ? get(ownerP(k)).data.uid == request.auth.uid\n        : exists(/databases/$(database)/documents/trips/$(k)/skdev/$(request.auth.uid)));\n    }\n    // LE VOYAGE. {k} est la clé du lien d'invitation : sans elle, on ne trouve rien.\n    match /trips/{k} {\n      function skipper() { return skOf(k); }\n      // Le propriétaire : enregistré une seule fois, jamais remplacé ni supprimé depuis l'appli.\n      // Il faut un compte Google et être déjà skipper par code (ou un voyage d'essai sans code).\n      match /meta/owner {\n        allow read: if signed();\n        allow create: if google() && declare(k) && request.resource.data.keys().hasOnly(['uid'])\n          && request.resource.data.uid == request.auth.uid\n          && (exists(/databases/$(database)/documents/trips/$(k)/skdev/$(request.auth.uid))\n              || !exists(/databases/$(database)/documents/trips/$(k)/meta/skkey));\n        allow update, delete: if false;\n      }\n      // L'ancien code skipper : on peut le créer une fois (10 caractères minimum), jamais le relire.\n      match /meta/skkey {\n        allow create: if signed() && declare(k) && request.resource.data.code is string && request.resource.data.code.size() >= 10;\n        allow read, update, delete: if false;\n      }\n      // Les appareils skipper de l'ancien mode : un appareil s'ajoute seulement avec le bon code.\n      match /skdev/{uid} {\n        allow read: if signed() && request.auth.uid == uid;\n        allow create: if signed() && declare(k) && request.auth.uid == uid\n          && request.resource.data.code == get(/databases/$(database)/documents/trips/$(k)/meta/skkey).data.code;\n        allow update, delete: if false;\n      }\n      // Programme, journées et annonces : tout l'équipage lit, seul le skipper écrit.\n      match /prog/{id} { allow read: if signed(); allow write: if skipper(); }\n      match /days/{id} { allow read: if signed(); allow write: if skipper(); }\n      match /news/{id} { allow read: if signed(); allow write: if skipper(); }\n      // Carnet de bord publié : le skipper seul écrit (les propositions, carnetp, restent ouvertes).\n      match /carnet/{id} { allow read: if signed(); allow write: if skipper(); }\n      // Fiche du bateau (nom, indicatif, MMSI, matériel) : le skipper seul écrit.\n      match /boat/{id} { allow read: if signed(); allow write: if skipper(); }\n      // Lien visiteur (conf/pub) : tout l'équipage lit, seul le skipper le crée, le change ou le coupe.\n      match /conf/{id} { allow read: if signed(); allow write: if skipper(); }\n      // Mesure d'usage : des totaux par semaine, sans nom ni téléphone. {lundi} est la date du lundi, « 2026-12-21 ».\n      // L'appli ajoute 1 à un nombre ; elle ne lit pas ces totaux et ne peut ni les baisser ni les effacer.\n      match /usage/{lundi} {\n        function gestes() { return ['ouverte', 'icone', 'journee', 'escale', 'meteo', 'sac', 'idee', 'idee_ok', 'explorer', 'recherche',\n          'vote', 'apporte', 'resas', 'carnet', 'equipage', 'quiz', 'quiz_ok', 'annonce', 'position', 'lien',\n          'revenu', 'jours3', 'hors_reseau', 'v2', 'voyage', 'bateau', 'budget', 'rythme', 'eau', 'feuille',\n          'liste', 'gmaps', 'photo']; }\n        function debut() { return timestamp.date(int(lundi[0:4]), int(lundi[5:7]), int(lundi[8:10])); }\n        // Un vrai lundi (« 2026-02-30 » n'existe pas), déjà commencé. Les gestes faits hors ligne arrivent jusqu'à\n        // lundi + 10 jours, 0 h UTC : c'est après cette limite que le robot relève la semaine.\n        function semaine() {\n          return lundi.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')\n            && debut().day() == int(lundi[8:10]) && debut().dayOfWeek() == 1\n            && request.time >= debut() && request.time < debut() + duration.value(10, 'd');\n        }\n        function permis() { return signed() && declare(k) && semaine() && request.resource.data.keys().hasOnly(gestes()); }\n        // Un nombre absent vaut 0 : le retirer revient à le baisser, donc refusé. 0 ou 1 de plus, rien d'autre.\n        // Une règle Firestore s'arrête, et refuse, au-delà de 1 000 calculs (atteint avec 33 nombres, #276). Les noms\n        // sont donc rangés par sept : un paquet n'est vérifié que si l'un de ses nombres arrive (création) ou change\n        // (modification, retrait compris). Ceux qui ne bougent pas ont été vérifiés en arrivant.\n        function un(c) { return request.resource.data.get(c, 0) in [0, 1] && request.resource.data.get(c, 0) is int; }\n        // « number » et non « int » ici : un nombre réécrit à virgule (5 → 5.0) n'est pas vu comme un changement ; exiger\n        // un entier ensuite bloquerait ce compteur pour la semaine. L'écart de 0 ou 1 garde une valeur entière.\n        function plus(c, d) {\n          return !(c in d) || (request.resource.data.get(c, 0) is number\n            && (request.resource.data.get(c, 0) - resource.data.get(c, 0) == 0\n              || request.resource.data.get(c, 0) - resource.data.get(c, 0) == 1));\n        }\n        function neuf1(d) {\n          return !d.hasAny(['ouverte', 'icone', 'journee', 'escale', 'meteo', 'sac', 'idee']) || (un('ouverte') && un('icone') && un('journee') && un('escale')\n            && un('meteo') && un('sac') && un('idee'));\n        }\n        function neuf2(d) {\n          return !d.hasAny(['idee_ok', 'explorer', 'recherche', 'vote', 'apporte', 'resas', 'carnet']) || (un('idee_ok') && un('explorer') && un('recherche') && un('vote')\n            && un('apporte') && un('resas') && un('carnet'));\n        }\n        function neuf3(d) {\n          return !d.hasAny(['equipage', 'quiz', 'quiz_ok', 'annonce', 'position', 'lien', 'revenu']) || (un('equipage') && un('quiz') && un('quiz_ok') && un('annonce')\n            && un('position') && un('lien') && un('revenu'));\n        }\n        function neuf4(d) {\n          return !d.hasAny(['jours3', 'hors_reseau', 'v2', 'voyage', 'bateau', 'budget', 'rythme']) || (un('jours3') && un('hors_reseau') && un('v2') && un('voyage')\n            && un('bateau') && un('budget') && un('rythme'));\n        }\n        function neuf5(d) {\n          return !d.hasAny(['eau', 'feuille', 'liste', 'gmaps', 'photo']) || (un('eau') && un('feuille') && un('liste') && un('gmaps')\n            && un('photo'));\n        }\n        function ajout1(d) {\n          return !d.hasAny(['ouverte', 'icone', 'journee', 'escale', 'meteo', 'sac', 'idee']) || (plus('ouverte', d) && plus('icone', d) && plus('journee', d) && plus('escale', d)\n            && plus('meteo', d) && plus('sac', d) && plus('idee', d));\n        }\n        function ajout2(d) {\n          return !d.hasAny(['idee_ok', 'explorer', 'recherche', 'vote', 'apporte', 'resas', 'carnet']) || (plus('idee_ok', d) && plus('explorer', d) && plus('recherche', d) && plus('vote', d)\n            && plus('apporte', d) && plus('resas', d) && plus('carnet', d));\n        }\n        function ajout3(d) {\n          return !d.hasAny(['equipage', 'quiz', 'quiz_ok', 'annonce', 'position', 'lien', 'revenu']) || (plus('equipage', d) && plus('quiz', d) && plus('quiz_ok', d) && plus('annonce', d)\n            && plus('position', d) && plus('lien', d) && plus('revenu', d));\n        }\n        function ajout4(d) {\n          return !d.hasAny(['jours3', 'hors_reseau', 'v2', 'voyage', 'bateau', 'budget', 'rythme']) || (plus('jours3', d) && plus('hors_reseau', d) && plus('v2', d) && plus('voyage', d)\n            && plus('bateau', d) && plus('budget', d) && plus('rythme', d));\n        }\n        function ajout5(d) {\n          return !d.hasAny(['eau', 'feuille', 'liste', 'gmaps', 'photo']) || (plus('eau', d) && plus('feuille', d) && plus('liste', d) && plus('gmaps', d)\n            && plus('photo', d));\n        }\n        function neufs(d) { return neuf1(d) && neuf2(d) && neuf3(d) && neuf4(d) && neuf5(d); }\n        function ajouts(d) { return ajout1(d) && ajout2(d) && ajout3(d) && ajout4(d) && ajout5(d); }\n        allow read, delete: if false;\n        allow create: if permis() && neufs(request.resource.data.keys().toSet());\n        allow update: if permis() && ajouts(request.resource.data.diff(resource.data).affectedKeys());\n      }\n      // Tout le reste (équipage, idées, votes, caisse, courses, résas, notes) : ouvert à l'équipage,\n      // sauf les dossiers protégés listés ci-dessus.\n      match /{col}/{id} {\n        function ouvert() { return signed() && !(col in ['meta', 'skdev', 'prog', 'days', 'news', 'carnet', 'boat', 'conf', 'usage']); }\n        allow read: if ouvert();\n        allow write: if ouvert() && declare(k);\n      }\n    }\n    // Fiche « je publie la vitrine » : un skipper y note son voyage.\n    match /skippers/{uid} {\n      allow read: if signed() && request.auth.uid == uid;\n      allow create, update: if signed() && request.auth.uid == uid\n        && request.resource.data.k is string\n        && skOf(request.resource.data.k);\n    }\n    // LA VITRINE des visiteurs (lien #v=) : lecture seule pour tous.\n    match /pub/{v} {\n      // La vitrine porte l'empreinte de la clé du voyage : seul un skipper de CE voyage\n      // peut l'écrire, et personne ne peut récupérer la clé à partir de l'empreinte.\n      function myk() { return get(/databases/$(database)/documents/skippers/$(request.auth.uid)).data.k; }\n      function mykh() { return hashing.sha256(myk()).toHexString().lower(); }\n      function isSk() {\n        return signed() && exists(/databases/$(database)/documents/skippers/$(request.auth.uid))\n          && skOf(myk());\n      }\n      function mine() { return resource.data.get('kh', null) == null || resource.data.kh == mykh(); }\n      // « get » (lire une vitrine dont on a le lien) et pas « read », qui permettrait aussi de les lister.\n      allow get: if true;\n      allow create: if isSk() && request.resource.data.kh == mykh();\n      allow update: if isSk() && mine() && request.resource.data.kh == mykh();\n      allow delete: if isSk() && mine();\n    }\n  }\n}\n";
+const $=i=>document.getElementById(i);
+// Même site que la vraie appli et la recette : leur mémoire est lisible d'ici (la recette préfixe la sienne par « rec: »).
+const mem={};try{for(let i=0;i<localStorage.length;i++){const n=localStorage.key(i);mem[n]=localStorage.getItem(n)}}catch(_){}
+const voyages=[]; // {e: empreinte, vrai, titre, detail, oui: coché} ; la clé n'est jamais gardée ni affichée
+async function ajouter(v){const e=await empreinte(v.cle),d=voyages.find(x=>x.e===e);
+  if(d){if(d.vrai===v.rec)d.titre="Vraie appli et recette";d.vrai=d.vrai||!v.rec;d.skipper=d.skipper||(!v.rec&&v.skipper);return d}
+  const n={e,vrai:!v.rec,skipper:!v.rec&&v.skipper,titre:v.rec?"Recette":"Vraie appli",oui:!v.courte,
+    detail:v.courte?"Clé trop courte, sans doute un essai":v.colle?"Lien collé":(v.actuel?"Voyage ouvert en ce moment":"Voyage ouvert auparavant")+(v.moi?" · "+v.moi:"")+(v.skipper?" · skipper":"")};
+  voyages.push(n);return n}
+const choisis=()=>voyages.filter(v=>v.oui);
+function afficher(){$("liste").textContent="";
+  if(!voyages.some(v=>v.vrai)){const d=document.createElement("div"),b=document.createElement("b");d.className="v no";b.textContent="Vraie appli introuvable ici";d.append(b,"Ouvre cette page avec le navigateur du téléphone où la vraie appli est installée, ou ajoute ton lien d'invitation ci-dessous.");$("liste").append(d)}
+  voyages.forEach(v=>{const l=document.createElement("label"),c=document.createElement("input"),d=document.createElement("div"),b=document.createElement("b");
+    l.className="v";c.type="checkbox";c.checked=v.oui;c.onchange=()=>{v.oui=c.checked;etat()};b.textContent=v.titre;d.append(b,v.detail);l.append(c,d);$("liste").append(l)});
+  etat()}
+// tout changement de liste périme le texte déjà affiché : on le referme
+function etat(){$("texte").hidden=true;$("texte").value="";const L=choisis(),vrai=L.filter(v=>v.vrai);$("copie").disabled=!vrai.length;
+  $("avis").textContent=!vrai.length?"Coche au moins un voyage de la vraie appli pour copier.":
+    (vrai.some(v=>v.skipper)?"":"Attention : tu n'es skipper d'aucun voyage coché de la vraie appli. Vérifie que c'est le bon. ")+"Un voyage absent ou décoché ne pourra plus rien enregistrer."}
+async function copier(t,dit){$("texte").value=t;
+  try{await navigator.clipboard.writeText(t);$("texte").hidden=true;$("dit").textContent=dit}
+  catch(_){$("texte").hidden=false;$("texte").focus();$("texte").select();$("dit").textContent="Copie automatique refusée : copie le texte ci-dessous en entier."}}
+$("ajout").onclick=async()=>{const l=lireLien($("lien").value);
+  if(!l){$("dit").textContent="Ce texte ne contient pas un lien d'invitation de l'appli.";return}
+  const n=voyages.length;(await ajouter({...l,colle:true,courte:l.cle.length<10})).oui=l.cle.length>=10;
+  $("lien").value="";$("dit").textContent=voyages.length>n?"Voyage ajouté.":"Ce voyage était déjà dans la liste : il est coché.";afficher()};
+$("lien").onkeydown=e=>{if(e.key==="Enter")$("ajout").click()};
+$("copie").onclick=()=>{const L=choisis();copier(remplir(MODELE,L.map(v=>v.e)),"Règles copiées ("+L.length+" voyage"+(L.length>1?"s":"")+"). Dans Firebase : tout effacer, coller, Publier.")};
+$("retour").onclick=()=>copier(ouvrir(MODELE),"Règles d'avant copiées. Dans Firebase : tout effacer, coller, Publier.");
+(async()=>{for(const v of voyagesConnus(mem))await ajouter(v);
+  if(!voyages.some(v=>v.vrai))$("autre").open=true;
+  afficher()})();
+</script>
+</body>
+</html>
