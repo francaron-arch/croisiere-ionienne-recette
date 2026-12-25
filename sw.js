@@ -1,22 +1,44 @@
 /* Service worker : l'appli marche sans réseau, et prend toujours la dernière version quand il y a du réseau.
-   35b7aba3ee (empreinte des fichiers) et ["./", "index.html", "fb.js", "config.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "vendor/libheif-bundle.js", "photos/abelike.jpg", "photos/afales.jpg", "photos/anogi.jpg", "photos/arkoudi.jpg", "photos/atokos.jpg", "photos/boatAerien.jpg", "photos/boatBarre.jpg", "photos/boatCabine.jpg", "photos/boatCockpit.jpg", "photos/boatExt.jpg", "photos/boatPlan.jpg", "photos/boatSalon.jpg", "photos/boatTrampo.jpg", "photos/dimosari.jpg", "photos/egremni.jpg", "photos/fiskardo.jpg", "photos/foki.jpg", "photos/gidaki.jpg", "photos/grotte.jpg", "photos/kalamos.jpg", "photos/kastos.jpg", "photos/kastosSunrise.jpg", "photos/kioni.jpg", "photos/kioniMills.jpg", "photos/ligia.jpg", "photos/meganisiPlage.jpg", "photos/melissani.jpg", "photos/phare.jpg", "photos/pk.jpg", "photos/portLeone.jpg", "photos/sarakiniko.jpg", "photos/skorpios.jpg", "photos/vassiliki.jpg", "photos/vathyIth.jpg"] sont remplis par build_repo.py : une nouvelle
-   empreinte = un nouveau cache, l'ancien est supprimé à l'activation. ion27rec- vaut ion27- en
-   production et ion27rec- en recette : chacun ne supprime que ses propres caches.
+   build_repo.py remplit trois repères : la liste des fichiers avec l'empreinte de chacun, l'empreinte de
+   cette liste (une nouvelle = un nouveau cache, l'ancien est supprimé à l'activation) et le préfixe, ion27-
+   en production, ion27rec- en recette : chacun ne lit et ne supprime que ses propres caches.
+   Mise à jour (#161) : ce qui n'a pas changé est recopié de l'ancien cache, le reste seul est téléchargé.
    Stratégie : index.html et sw.js en réseau d'abord (1 s max, sinon la copie en cache) ;
    config.js en cache d'abord, rafraîchi en arrière-plan ; le reste (photos, fb.js, icônes) en cache d'abord ; polices Google en cache à part. */
-const P="ion27rec-",V=P+"35b7aba3ee",FILES=["./", "index.html", "fb.js", "config.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "vendor/libheif-bundle.js", "photos/abelike.jpg", "photos/afales.jpg", "photos/anogi.jpg", "photos/arkoudi.jpg", "photos/atokos.jpg", "photos/boatAerien.jpg", "photos/boatBarre.jpg", "photos/boatCabine.jpg", "photos/boatCockpit.jpg", "photos/boatExt.jpg", "photos/boatPlan.jpg", "photos/boatSalon.jpg", "photos/boatTrampo.jpg", "photos/dimosari.jpg", "photos/egremni.jpg", "photos/fiskardo.jpg", "photos/foki.jpg", "photos/gidaki.jpg", "photos/grotte.jpg", "photos/kalamos.jpg", "photos/kastos.jpg", "photos/kastosSunrise.jpg", "photos/kioni.jpg", "photos/kioniMills.jpg", "photos/ligia.jpg", "photos/meganisiPlage.jpg", "photos/melissani.jpg", "photos/phare.jpg", "photos/pk.jpg", "photos/portLeone.jpg", "photos/sarakiniko.jpg", "photos/skorpios.jpg", "photos/vassiliki.jpg", "photos/vathyIth.jpg"],FRESH=["index.html","config.js","./","sw.js"];
-/* (Re)télécharge la copie hors ligne : tout (installation, « Forcer la mise à jour ») ou seulement ce qui
-   manque (à chaque ouverture). On écrit par-dessus sans rien vider d'abord : sans réseau, l'ancienne copie
-   reste. cache:"reload" contourne le cache HTTP du navigateur (GitHub Pages garde les fichiers 10 min). */
-const remplir=tout=>caches.open(V).then(c=>Promise.all(FILES.map(f=>{const k=f==="./"?"index.html":f;
-  return(tout?Promise.resolve():c.match(k)).then(m=>m||fetch(new Request(f,{cache:"reload"})).then(res=>{if(!res.ok)throw new Error(f+" "+res.status);return c.put(k,res)}))})));
-/* seulement les anciens caches de cette appli : ni ceux de la recette (ou de la vraie), ni les polices */
-const menage=()=>caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith(P)&&k!==V&&k!=="ion27-fonts").map(k=>caches.delete(k))));
-self.addEventListener("install",e=>{e.waitUntil(remplir(true).then(()=>self.skipWaiting()))});
+const P="ion27rec-",V=P+"d971ec0341",FILES={"index.html": "7fb76bc1b0d473ab", "fb.js": "1e289c4e4916da7b", "config.js": "2ce684c9f6f05f47", "manifest.webmanifest": "6502d6019bf7c7b2", "icons/icon-192.png": "28e5b9dd1290e7a6", "icons/icon-512.png": "b7eeb843458fcac5", "icons/apple-touch-icon.png": "ef9947cd2eae12b7", "vendor/libheif-bundle.js": "793b36c913689784", "photos/abelike.jpg": "cb5df8db1ceb8923", "photos/afales.jpg": "8556b5761b9f40fe", "photos/anogi.jpg": "fcbb64a2377706de", "photos/arkoudi.jpg": "4891a3f5a35baace", "photos/atokos.jpg": "09be9ba506b8e346", "photos/boatAerien.jpg": "9a9e953bc203997c", "photos/boatBarre.jpg": "a3458119e7825926", "photos/boatCabine.jpg": "7b1071c8e2fa5d15", "photos/boatCockpit.jpg": "301483d14da4373e", "photos/boatExt.jpg": "5b55dd9db46e8202", "photos/boatPlan.jpg": "ae7bc001035c2ffa", "photos/boatSalon.jpg": "3db54bd39fa3aa88", "photos/boatTrampo.jpg": "4d7ec8f7d2b3d169", "photos/dimosari.jpg": "40cf4be64fb0b3e2", "photos/egremni.jpg": "5ba7df6fd5b0014e", "photos/fiskardo.jpg": "6d16b92b256b165d", "photos/foki.jpg": "9371128d3fd07b4b", "photos/gidaki.jpg": "f4ca1609c4e3b739", "photos/grotte.jpg": "26c656b38eb5e477", "photos/kalamos.jpg": "6a5c41e696f84c0d", "photos/kastos.jpg": "e14aec74fd0b0a54", "photos/kastosSunrise.jpg": "8fb4a352dbb24c2d", "photos/kioni.jpg": "d03607f5e42adf46", "photos/kioniMills.jpg": "0b1b1c9a13608dd9", "photos/ligia.jpg": "3c2b100a3ac4facc", "photos/meganisiPlage.jpg": "95d231abfaa67347", "photos/melissani.jpg": "8a6d6d8e04306c59", "photos/phare.jpg": "f46278cf1bbe7995", "photos/pk.jpg": "96fcfb5beb431678", "photos/portLeone.jpg": "78ddf94ed17f3a43", "photos/sarakiniko.jpg": "0345bbb806bc724a", "photos/skorpios.jpg": "0c0f09c019e8446a", "photos/vassiliki.jpg": "5cae38cacea3c4b5", "photos/vathyIth.jpg": "ecade9d1bc237773"},FRESH=["index.html","config.js","./","sw.js"];
+/* les anciens caches de cette appli : ni ceux de la recette (ou de la vraie), ni les polices */
+const anciens=()=>caches.keys().then(ks=>ks.filter(k=>k.startsWith(P)&&k!==V&&k!=="ion27-fonts"));
+const menage=()=>anciens().then(ks=>Promise.all(ks.map(k=>caches.delete(k))));
+/* La réponse a-t-elle le contenu attendu ? Recalculé sur les octets, jamais noté à côté : ça marche dès la
+   première mise à jour, et une copie abîmée se voit. On lit un clone : l'original reste à ranger. */
+const conforme=async(f,res)=>{const h=await crypto.subtle.digest("SHA-256",await res.clone().arrayBuffer());
+  return[...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,"0")).join("").startsWith(FILES[f])};
+/* Copie déjà gardée et conforme, ou rien. V d'abord (une installation coupée reprend où elle en était).
+   Un cache effacé pendant la lecture n'est pas une erreur : le fichier sera téléchargé. */
+const gardee=async f=>{for(const n of[V,...await anciens()])try{
+    for(const m of await(await caches.open(n)).matchAll(f,{ignoreSearch:true}))if(await conforme(f,m))return m}catch(_){}
+  return null};
+/* Télécharge un fichier et refuse un contenu inattendu (ancien fichier encore servi, page d'un portail wifi) :
+   second essai à une autre adresse, puis erreur. Pareil pour une réponse en erreur, elle aussi gardée en mémoire. cache:"reload" contourne le cache HTTP du navigateur
+   (GitHub Pages garde les fichiers 10 min). */
+const telecharge=async f=>{let etat;for(const u of[f,f+"?h="+FILES[f]]){const res=await fetch(new Request(u,{cache:"reload"}));
+    etat=res.status;if(res.ok&&await conforme(f,res))return res}
+  throw new Error(f+" : contenu inattendu ("+etat+")")};
+/* Remplit la copie hors ligne. "neuf" (installation) : garde ce qui est conforme, télécharge le reste.
+   "manque" (à chaque ouverture) : seulement les fichiers absents ; index.html et config.js y sont souvent plus
+   récents que la liste, ne pas les vérifier. "tout" (« Forcer la mise à jour ») : retélécharge tout.
+   On écrit par-dessus sans rien vider : un échec laisse l'ancienne copie, et garde ce qui est déjà arrivé.
+   Les copies sont vérifiées une par une, pour ne pas charger tous les fichiers en mémoire à la fois. */
+const remplir=async mode=>{const c=await caches.open(V),reste=[];
+  for(const f in FILES){const la=mode!=="tout"&&await c.match(f);if(la&&(mode==="manque"||await conforme(f,la)))continue;
+    const m=mode==="tout"?null:await gardee(f);if(m)await c.put(f,m);else reste.push(f)}
+  const rates=(await Promise.allSettled(reste.map(f=>telecharge(f).then(res=>c.put(f,res))))).filter(r=>r.status==="rejected");
+  if(rates.length)throw rates[0].reason};
+self.addEventListener("install",e=>{e.waitUntil(remplir("neuf").then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(menage().then(()=>self.clients.claim()))});
 self.addEventListener("message",e=>{if(e.data==="skip")self.skipWaiting();
   if(e.data&&typeof e.data.remplir==="boolean"){const dire=ok=>{if(e.ports[0])e.ports[0].postMessage(ok)};
-    e.waitUntil(remplir(e.data.remplir).then(()=>e.data.remplir?menage():0).then(()=>dire(true),()=>dire(false)))}});
+    e.waitUntil(remplir(e.data.remplir?"tout":"manque").then(()=>e.data.remplir?menage():0).then(()=>dire(true),()=>dire(false)))}});
 self.addEventListener("fetch",e=>{const r=e.request;if(r.method!=="GET")return;const u=new URL(r.url);
   if(u.hostname==="fonts.googleapis.com"||u.hostname==="fonts.gstatic.com"){e.respondWith(caches.open("ion27-fonts").then(c=>c.match(r).then(m=>m||fetch(r).then(res=>{c.put(r,res.clone());return res}))));return}
   if(u.origin!==location.origin)return;
