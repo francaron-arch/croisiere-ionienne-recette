@@ -1,7 +1,7 @@
 {
- "name": "Recette · Croisière Ionienne",
- "short_name": "Recette 27",
- "description": "Le carnet de bord de la croisière en catamaran, 21–28 août 2027",
+ "name": "Recette · Kairos",
+ "short_name": "Recette",
+ "description": "L'appli de nos voyages en mer",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
