@@ -126,10 +126,17 @@ function afficher(){$("liste").textContent="";
     l.className="v";c.type="checkbox";c.checked=v.oui;c.onchange=()=>{v.oui=c.checked;etat()};b.textContent=v.titre;d.append(b,v.detail);l.append(c,d);$("liste").append(l)});
   etat()}
 // tout changement de liste périme le texte déjà affiché : on le referme
-function etat(){$("texte").hidden=true;$("texte").value="";const L=choisis(),vrai=L.filter(v=>v.vrai);$("copie").disabled=!vrai.length;if(AVANT)$("retour").disabled=!vrai.length;
+function etat(){vider();$("texte").hidden=true;$("texte").value="";const L=choisis(),vrai=L.filter(v=>v.vrai);$("copie").disabled=!vrai.length;if(AVANT)$("retour").disabled=!vrai.length;
   $("avis").textContent=!vrai.length?"Coche au moins un voyage de la vraie appli pour copier.":
     (vrai.some(v=>v.skipper)?"":"Attention : tu n'es skipper d'aucun voyage coché de la vraie appli. Vérifie que c'est le bon. ")+"Un voyage absent ou décoché ne pourra plus rien enregistrer."}
-async function copier(t,dit){$("texte").value=t;
+/* le collage d'un téléphone coupe vers 20 000 caractères : des morceaux de 11 000 au plus, coupés entre deux lignes */
+function morceaux(t){const P=[""];for(const l of t.split(/(?<=\n)/)){if(P[P.length-1].length+l.length>11000)P.push("");P[P.length-1]+=l}return P}
+function vider(){const b=document.getElementById("parts");if(b)b.remove()}
+function copier(t,dit){vider();const P=morceaux(t),b=document.createElement("div");b.id="parts";
+  const c=document.createElement("p");c.textContent="Dans Firebase : tout effacer, puis coller les "+P.length+" morceaux à la suite, dans l'ordre, sans ligne ajoutée. Publier seulement après le dernier.";b.appendChild(c);
+  P.forEach((m,i)=>{const x=document.createElement("button");x.textContent="Copier "+(i+1)+" sur "+P.length;x.onclick=()=>copierUn(m,"Morceau "+(i+1)+" sur "+P.length+" copié ("+dit+")."+(i+1<P.length?" Colle-le à la fin, puis le suivant.":" C'est le dernier : colle-le à la fin, puis Publier."));b.appendChild(x)});
+  $("dit").textContent="";$("texte").hidden=true;$("dit").parentNode.insertBefore(b,$("dit"))}
+async function copierUn(t,dit){$("texte").value=t;
   try{await navigator.clipboard.writeText(t);$("texte").hidden=true;$("dit").textContent=dit}
   catch(_){$("texte").hidden=false;$("texte").focus();$("texte").select();$("dit").textContent="Copie automatique refusée : copie le texte ci-dessous en entier."}}
 $("ajout").onclick=async()=>{const l=lireLien($("lien").value);
@@ -137,9 +144,9 @@ $("ajout").onclick=async()=>{const l=lireLien($("lien").value);
   const n=voyages.length;(await ajouter({...l,colle:true,courte:l.cle.length<10})).oui=l.cle.length>=10;
   $("lien").value="";$("dit").textContent=voyages.length>n?"Voyage ajouté.":"Ce voyage était déjà dans la liste : il est coché.";afficher()};
 $("lien").onkeydown=e=>{if(e.key==="Enter")$("ajout").click()};
-$("copie").onclick=()=>{const L=choisis();copier(remplir(MODELE,L.map(v=>v.e)),"Règles copiées ("+L.length+" voyage"+(L.length>1?"s":"")+"). Dans Firebase : tout effacer, coller, Publier.")};
+$("copie").onclick=()=>{const L=choisis();copier(remplir(MODELE,L.map(v=>v.e)),"nouvelles règles, "+L.length+" voyage"+(L.length>1?"s":""))};
 if(AVANT)$("souci").textContent="Ce texte remet les règles d'avant, avec les voyages cochés plus haut : l'appli remarche comme avant. À ne plus utiliser une fois qu'un voyage est passé en historique.";
-$("retour").onclick=()=>copier(AVANT?remplir(AVANT,choisis().map(v=>v.e)):ouvrir(MODELE),"Règles d'avant copiées. Dans Firebase : tout effacer, coller, Publier.");
+$("retour").onclick=()=>copier(AVANT?remplir(AVANT,choisis().map(v=>v.e)):ouvrir(MODELE),"règles d'avant");
 (async()=>{for(const v of voyagesConnus(mem))await ajouter(v);
   if(!voyages.some(v=>v.vrai))$("autre").open=true;
   afficher()})();
